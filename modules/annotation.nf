@@ -30,8 +30,10 @@ process ANNOTATE_VARIANTS {
         --fork ${task.cpus} \
         --force_overwrite
     
-    # Convert to TSV for clinical review
-    bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t%INFO/AF\t%INFO/DP[\t%GT][\t%AD]\n' \
+    # Convert to TSV for clinical review. Only FORMAT fields shared by HaplotypeCaller
+    # and Mutect2 output are queried: Mutect2 VCFs have no INFO/AF, and asking
+    # bcftools query for an undefined tag is an error.
+    bcftools query -H -f '%CHROM\t%POS\t%REF\t%ALT\t%FILTER[\t%GT][\t%AD][\t%DP]\n' \
         ${sample_id}.annotated.vcf > ${sample_id}.annotated.tsv
     
     bgzip ${sample_id}.annotated.vcf

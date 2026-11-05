@@ -31,8 +31,9 @@ process CALL_VARIANTS_GERMLINE {
     input:
     tuple val(sample_id), path(bam), path(bai)
     path reference
+    path ref_index  // .fai and .dict
     path target_bed
-    
+
     output:
     tuple val(sample_id), path("${sample_id}.germline.raw.vcf.gz"), path("${sample_id}.germline.raw.vcf.gz.tbi"), emit: vcf
     
@@ -90,12 +91,18 @@ process CALL_VARIANTS_SOMATIC_PAIRED {
     publishDir "${params.outdir}/vcf/somatic", mode: 'copy'
     
     input:
-    tuple val(patient_id), path(tumor_bam), path(tumor_bai), path(normal_bam), path(normal_bai)
+    tuple val(patient_id), val(tumor_id), path(tumor_bam), path(tumor_bai), val(normal_id), path(normal_bam), path(normal_bai)
     path reference
+    path ref_index  // .fai and .dict
     path target_bed
-    
+    path germline_resource  // common variants with INFO/AF, for contamination
+    path germline_resource_index
+
     output:
-    tuple val(patient_id), path("${patient_id}.somatic.raw.vcf.gz"), path("${patient_id}.somatic.raw.vcf.gz.tbi"), emit: vcf
+    // Keyed by the tumor sample_id so it joins with that sample's QC, coverage and purity.
+    // The FilterMutectCalls output is emitted: its FILTER column is what FILTER_VARIANTS keeps (PASS).
+    tuple val(tumor_id), path("${patient_id}.somatic.filtered.vcf.gz"), path("${patient_id}.somatic.filtered.vcf.gz.tbi"), emit: vcf
+    tuple val(tumor_id), path("${patient_id}.somatic.raw.vcf.gz"), path("${patient_id}.somatic.raw.vcf.gz.tbi"), emit: raw_vcf
     path "${patient_id}.somatic.stats", emit: stats
     
     script:
@@ -109,7 +116,7 @@ process CALL_VARIANTS_SOMATIC_PAIRED {
         -R ${reference} \\
         -I ${tumor_bam} \\
         -I ${normal_bam} \\
-        -normal \$(samtools view -H ${normal_bam} | grep '^@RG' | sed "s/.*SM:\\([^\\t]*\\).*/\\1/g" | head -1) \\
+        -normal ${normal_id} \\
         -L ${target_bed} \\
         -O ${patient_id}.somatic.raw.vcf.gz \\
         --f1r2-tar-gz ${patient_id}.f1r2.tar.gz \\
@@ -123,13 +130,13 @@ process CALL_VARIANTS_SOMATIC_PAIRED {
     # Get pileup summaries for contamination estimation
     gatk GetPileupSummaries \\
         -I ${tumor_bam} \\
-        -V ${params.gnomad_common ?: params.dbsnp} \\
+        -V ${germline_resource} \\
         -L ${target_bed} \\
         -O ${patient_id}.tumor_pileups.table
-    
+
     gatk GetPileupSummaries \\
         -I ${normal_bam} \\
-        -V ${params.gnomad_common ?: params.dbsnp} \\
+        -V ${germline_resource} \\
         -L ${target_bed} \\
         -O ${patient_id}.normal_pileups.table
     
@@ -173,11 +180,17 @@ process CALL_VARIANTS_SOMATIC_TUMOR_ONLY {
     input:
     tuple val(sample_id), path(bam), path(bai), val(patient_id), val(sample_type), path(fastq_1), path(fastq_2)
     path reference
+    path ref_index  // .fai and .dict
     path target_bed
     path pon
-    
+    path pon_index
+    path germline_resource  // common variants with INFO/AF, for contamination
+    path germline_resource_index
+
     output:
-    tuple val(sample_id), path("${sample_id}.somatic.raw.vcf.gz"), path("${sample_id}.somatic.raw.vcf.gz.tbi"), emit: vcf
+    // FilterMutectCalls output; VAF and alt-read thresholds are applied in FILTER_VARIANTS
+    tuple val(sample_id), path("${sample_id}.somatic.filtered.vcf.gz"), path("${sample_id}.somatic.filtered.vcf.gz.tbi"), emit: vcf
+    tuple val(sample_id), path("${sample_id}.somatic.raw.vcf.gz"), path("${sample_id}.somatic.raw.vcf.gz.tbi"), emit: raw_vcf
     
     script:
     """
@@ -212,7 +225,7 @@ process CALL_VARIANTS_SOMATIC_TUMOR_ONLY {
     # Contamination estimation (tumor-only)
     gatk GetPileupSummaries \\
         -I ${bam} \\
-        -V ${params.gnomad_common ?: params.dbsnp} \\
+        -V ${germline_resource} \\
         -L ${target_bed} \\
         -O ${sample_id}.pileups.table
     
@@ -227,17 +240,9 @@ process CALL_VARIANTS_SOMATIC_TUMOR_ONLY {
         --contamination-table ${sample_id}.contamination.table \\
         --ob-priors ${sample_id}.read-orientation-model.tar.gz \\
         -O ${sample_id}.somatic.filtered.vcf.gz
-    
-    # Additional tumor-only filtering
-    bcftools filter \\
-        -i 'INFO/AF >= 0.10 && FORMAT/AD[0:1] >= 5' \\
-        -O z \\
-        -o ${sample_id}.somatic.tumor_only_filtered.vcf.gz \\
-        ${sample_id}.somatic.filtered.vcf.gz
-    
-    tabix -p vcf ${sample_id}.somatic.tumor_only_filtered.vcf.gz
-    
-    echo "✓ Tumor-only filtering complete" >&2
-    echo "Variants with VAF <10% removed (higher threshold for tumor-only)" >&2
+
+    # The tumor-only VAF threshold (params.min_vaf_tumor_only) and the alt-read
+    # minimum are applied in FILTER_VARIANTS on the tumor's FORMAT/AF and FORMAT/AD.
+    echo "✓ Tumor-only calling complete; VAF >= ${params.min_vaf_tumor_only} is applied in FILTER_VARIANTS" >&2
     """
 }

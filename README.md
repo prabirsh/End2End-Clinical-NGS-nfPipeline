@@ -235,19 +235,28 @@ nextflow run main.nf [OPTIONS]
 |-----------|-------------|---------|
 | `--analysis_type` | Type of analysis | `germline`, `somatic_paired`, `somatic_tumor_only` |
 | `--sample_sheet` | CSV file with sample info | `samples.csv` |
-| `--reference_genome` | Reference FASTA file | `GRCh38.fa` |
+| `--reference_genome` | Reference FASTA file. `GRCh38.fa.fai`, `GRCh38.dict` and the BWA index (`.amb .ann .bwt .pac .sa`) must sit next to it | `GRCh38.fa` |
 | `--target_bed` | Target regions BED file | `targets.bed` |
+| `--gnomad_common` | Somatic only: common-variant VCF with INFO/AF (plus `.tbi`), for contamination estimation | `small_exac_common_3.hg38.vcf.gz` |
 
 ### Optional Parameters
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
 | `--outdir` | Output directory | `results` |
-| `--pon` | Panel of Normals (tumor-only) | `null` |
-| `--known_sites` | Known variants for BQSR | `null` |
-| `--min_coverage` | Minimum coverage threshold | `50` |
-| `--min_vaf_germline` | Min VAF for germline | `0.20` |
-| `--min_vaf_somatic` | Min VAF for somatic | `0.05` |
+| `--pon` | Panel of Normals (required for tumor-only; `.tbi` next to it) | `null` |
+| `--known_sites` | Known variants for BQSR (`.tbi` or `.idx` next to it) | `null` |
+| `--min_reads` | Raw QC: fail below this many total reads (R1 + R2) | `10000000` |
+| `--min_q30` | Raw QC: fail below this % of reads with mean Phred >= 30 | `80` |
+| `--fail_on_qc` | Stop the run on a raw-QC failure; set `false` to continue with a warning (e.g. tiny test data) | `true` |
+| `--min_coverage` | Depth reported as "Bases >=Nx" in the coverage summary | `50` |
+| `--min_variant_depth` | Min read depth for a variant | `50` |
+| `--min_vaf_germline` | Min VAF for germline (heterozygous) | `0.20` |
+| `--min_vaf_somatic` | Min tumor VAF, somatic paired | `0.05` |
+| `--min_vaf_tumor_only` | Min tumor VAF, tumor-only | `0.10` |
+| `--min_alt_reads` | Min alt-supporting reads, somatic | `5` |
+| `--vep_assembly` / `--vep_species` | VEP offline cache to use | `GRCh38` / `homo_sapiens` |
+| `--keep_intermediate` | Also publish pre-deduplication BAMs | `false` |
 
 ---
 

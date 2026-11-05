@@ -1,15 +1,19 @@
 #!/usr/bin/env nextflow
 nextflow.enable.dsl=2
 
+/*
+    Each report takes ONE tuple, built in the workflow by joining the per-sample
+    channels on sample_id. Separate tuple inputs would be paired by arrival order,
+    mixing samples whenever more than one runs.
+*/
+
 process GENERATE_GERMLINE_REPORT {
+    tag "$sample_id"
     publishDir "${params.outdir}/reports", mode: 'copy'
-    
+
     input:
-    tuple val(sample_id), path(qc_json)
-    tuple val(sample_id), path(coverage_summary)
-    tuple val(sample_id), path(variants_tsv)
-    tuple val(sample_id), path(dup_metrics)
-    
+    tuple val(sample_id), path(qc_json), path(coverage_summary), path(variants_tsv), path(dup_metrics)
+
     output:
     path "${sample_id}.clinical_report.html", emit: html
     
@@ -26,15 +30,12 @@ process GENERATE_GERMLINE_REPORT {
 }
 
 process GENERATE_SOMATIC_REPORT {
+    tag "$sample_id"
     publishDir "${params.outdir}/reports", mode: 'copy'
-    
+
     input:
-    tuple val(sample_id), path(qc_json)
-    tuple val(sample_id), path(coverage_summary)
-    tuple val(sample_id), path(variants_tsv)
-    tuple val(sample_id), path(dup_metrics)
-    tuple val(sample_id), path(purity)
-    
+    tuple val(sample_id), path(qc_json), path(coverage_summary), path(variants_tsv), path(dup_metrics), path(purity)
+
     output:
     path "${sample_id}.clinical_report.html", emit: html
     

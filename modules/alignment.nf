@@ -27,7 +27,8 @@ process BWA_MEM {
     input:
     tuple val(sample_id), val(patient_id), val(sample_type), path(fastq_1), path(fastq_2)
     path reference
-    
+    path bwa_index  // .amb .ann .bwt .pac .sa, staged next to the FASTA
+
     output:
     tuple val(sample_id), path("${sample_id}.sorted.bam"), path("${sample_id}.sorted.bam.bai"), emit: bam
     tuple val(sample_id), path("${sample_id}.alignment_metrics.txt"), emit: metrics
@@ -120,7 +121,10 @@ process MARK_DUPLICATES {
         --VALIDATION_STRINGENCY LENIENT \\
         --OPTICAL_DUPLICATE_PIXEL_DISTANCE 100 \\
         --ASSUME_SORT_ORDER coordinate
-    
+
+    # GATK writes the index as <name>.bai; the declared output is <name>.bam.bai
+    if [ -f ${sample_id}.dedup.bai ]; then mv ${sample_id}.dedup.bai ${sample_id}.dedup.bam.bai; fi
+
     # Parse duplicate metrics
     DUP_RATE=\$(grep -A 1 "^LIBRARY" ${sample_id}.dedup_metrics.txt | tail -1 | cut -f9)
     
@@ -151,8 +155,10 @@ process BQSR {
     input:
     tuple val(sample_id), path(bam), path(bai)
     path reference
+    path ref_index  // .fai and .dict
     path known_sites
-    
+    path known_sites_index  // .tbi or .idx
+
     output:
     tuple val(sample_id), path("${sample_id}.recal.bam"), path("${sample_id}.recal.bam.bai"), emit: bam
     path "${sample_id}.recal_data.table", emit: recal_table
@@ -189,7 +195,10 @@ process BQSR {
         --bqsr-recal-file ${sample_id}.recal_data.table \\
         -O ${sample_id}.recal.bam \\
         --create-output-bam-index true
-    
+
+    # GATK writes the index as <name>.bai; the declared output is <name>.bam.bai
+    if [ -f ${sample_id}.recal.bai ]; then mv ${sample_id}.recal.bai ${sample_id}.recal.bam.bai; fi
+
     echo "✓ BQSR completed for ${sample_id}" >&2
     echo "Quality scores recalibrated based on known variant sites" >&2
     """

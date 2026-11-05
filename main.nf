@@ -70,7 +70,7 @@ workflow {
     
     // Parse sample sheet
     // Expected format: sample_id,patient_id,sample_type,fastq_1,fastq_2
-    Channel
+    channel
         .fromPath(params.sample_sheet)
         .splitCsv(header: true, sep: ',')
         .map { row ->
@@ -95,39 +95,50 @@ workflow {
         if (params.analysis_type == 'somatic_tumor_only' && !params.pon) {
             error "ERROR: Panel of Normals (--pon) is required for tumor-only analysis"
         }
+
+        if (!params.gnomad_common) {
+            error "ERROR: Somatic analysis requires --gnomad_common: a common-variant VCF with INFO/AF and its index (e.g. small_exac_common_3.hg38.vcf.gz), used for contamination estimation"
+        }
         
         SOMATIC_WORKFLOW(samples_ch)
         
     } else {
         error "ERROR: Invalid analysis_type. Must be: germline, somatic_paired, or somatic_tumor_only"
     }
-}
 
-workflow.onComplete {
-    log.info """
-    ╔═══════════════════════════════════════════════════════════════╗
-    ║                    Pipeline Completed                         ║
-    ╚═══════════════════════════════════════════════════════════════╝
-    
-    Status      : ${workflow.success ? 'SUCCESS ✓' : 'FAILED ✗'}
-    Duration    : ${workflow.duration}
-    Results     : ${params.outdir}
-    
-    ═════════════════════════════════════════════════════════════════
-    Maintained by: Prabir
-    """.stripIndent()
-}
+    // Completion handlers live inside the entry workflow: top-level statements
+    // are not allowed next to declarations in Nextflow's strict syntax.
+    // `workflow` does not resolve inside the handler closure once it fires from
+    // here, so the run metadata and outdir are captured in locals first.
+    def run_meta = workflow
+    def outdir = params.outdir
 
-workflow.onError {
-    log.error """
-    ╔═══════════════════════════════════════════════════════════════╗
-    ║                      Pipeline Error                           ║
-    ╚═══════════════════════════════════════════════════════════════╝
-    
-    Error Message: ${workflow.errorMessage}
-    Error Report : ${workflow.errorReport}
-    
-    ═════════════════════════════════════════════════════════════════
-    Maintained by: Prabir
-    """.stripIndent()
+    run_meta.onComplete {
+        log.info """
+        ╔═══════════════════════════════════════════════════════════════╗
+        ║                    Pipeline Completed                         ║
+        ╚═══════════════════════════════════════════════════════════════╝
+
+        Status      : ${run_meta.success ? 'SUCCESS ✓' : 'FAILED ✗'}
+        Duration    : ${run_meta.duration}
+        Results     : ${outdir}
+
+        ═════════════════════════════════════════════════════════════════
+        Maintained by: Prabir
+        """.stripIndent()
+    }
+
+    run_meta.onError {
+        log.error """
+        ╔═══════════════════════════════════════════════════════════════╗
+        ║                      Pipeline Error                           ║
+        ╚═══════════════════════════════════════════════════════════════╝
+
+        Error Message: ${run_meta.errorMessage}
+        Error Report : ${run_meta.errorReport}
+
+        ═════════════════════════════════════════════════════════════════
+        Maintained by: Prabir
+        """.stripIndent()
+    }
 }

@@ -1,0 +1,13 @@
+{
+  "runs": [
+    {
+      "date": "2026-11-05T06:10:12.553259+00:00",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "files": 13,
+      "note": "semantic extraction done inline by the main session (no subagents); tokens not tracked"
+    }
+  ],
+  "total_input_tokens": 0,
+  "total_output_tokens": 0
+}

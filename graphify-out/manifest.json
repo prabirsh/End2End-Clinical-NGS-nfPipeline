@@ -1,0 +1,80 @@
+{
+  "P:\\Personal_Projects\\End2End-Clinical-NGS-nfPipeline\\environment.yml": {
+    "mtime": 1793856575.6847618,
+    "seen": 1793859012.5532596,
+    "ast_hash": "9cd62811aefaa800b719b4af1f985d7c",
+    "semantic_hash": "9cd62811aefaa800b719b4af1f985d7c"
+  },
+  "P:\\Personal_Projects\\End2End-Clinical-NGS-nfPipeline\\install.sh": {
+    "mtime": 1793856575.6847618,
+    "seen": 1793859012.5532596,
+    "ast_hash": "52a6c4fd13a6df609ae06b0b3ace612f",
+    "semantic_hash": "52a6c4fd13a6df609ae06b0b3ace612f"
+  },
+  "P:\\Personal_Projects\\End2End-Clinical-NGS-nfPipeline\\launch_web.sh": {
+    "mtime": 1793856575.6847618,
+    "seen": 1793859012.5532596,
+    "ast_hash": "fe31d8882b54250a4761ffd7a1f9aa35",
+    "semantic_hash": "fe31d8882b54250a4761ffd7a1f9aa35"
+  },
+  "P:\\Personal_Projects\\End2End-Clinical-NGS-nfPipeline\\run_pipeline.sh": {
+    "mtime": 1793856575.7180123,
+    "seen": 1793859012.5532596,
+    "ast_hash": "b685d71d47cc80cca23007622455e398",
+    "semantic_hash": "b685d71d47cc80cca23007622455e398"
+  },
+  "P:\\Personal_Projects\\End2End-Clinical-NGS-nfPipeline\\scripts\\generate_report.py": {
+    "mtime": 1793856575.7180123,
+    "seen": 1793859012.5532596,
+    "ast_hash": "e74976c48489137121984bd254305ba8",
+    "semantic_hash": "e74976c48489137121984bd254305ba8"
+  },
+  "P:\\Personal_Projects\\End2End-Clinical-NGS-nfPipeline\\scripts\\parse_fastqc.py": {
+    "mtime": 1793856575.7180123,
+    "seen": 1793859012.5532596,
+    "ast_hash": "0ffb4c8e0d750ebd56f8807827239be9",
+    "semantic_hash": "0ffb4c8e0d750ebd56f8807827239be9"
+  },
+  "P:\\Personal_Projects\\End2End-Clinical-NGS-nfPipeline\\web\\api_server.py": {
+    "mtime": 1793856575.7259767,
+    "seen": 1793859012.5532596,
+    "ast_hash": "490611fd4f78254d1083cfd4ffde9cd1",
+    "semantic_hash": "490611fd4f78254d1083cfd4ffde9cd1"
+  },
+  "P:\\Personal_Projects\\End2End-Clinical-NGS-nfPipeline\\README.md": {
+    "mtime": 1793856575.6847618,
+    "seen": 1793859012.5532596,
+    "ast_hash": "101e1ea773d46307a08368d34b2c34e0",
+    "semantic_hash": "101e1ea773d46307a08368d34b2c34e0"
+  },
+  "P:\\Personal_Projects\\End2End-Clinical-NGS-nfPipeline\\results\\report.html": {
+    "mtime": 1793856575.7180123,
+    "seen": 1793859012.5532596,
+    "ast_hash": "8190fe4ba8fd98cf2b126d52f610bfbf",
+    "semantic_hash": "8190fe4ba8fd98cf2b126d52f610bfbf"
+  },
+  "P:\\Personal_Projects\\End2End-Clinical-NGS-nfPipeline\\results\\timeline.html": {
+    "mtime": 1793856575.7180123,
+    "seen": 1793859012.5532596,
+    "ast_hash": "f240260b6c79453178a11e8b19d7c1e9",
+    "semantic_hash": "f240260b6c79453178a11e8b19d7c1e9"
+  },
+  "P:\\Personal_Projects\\End2End-Clinical-NGS-nfPipeline\\results\\trace.txt": {
+    "mtime": 1793856575.7180123,
+    "seen": 1793859012.5532596,
+    "ast_hash": "8f17569272ccfb2bec004285051158e6",
+    "semantic_hash": "8f17569272ccfb2bec004285051158e6"
+  },
+  "P:\\Personal_Projects\\End2End-Clinical-NGS-nfPipeline\\web\\index.html": {
+    "mtime": 1793856575.7259767,
+    "seen": 1793859012.5532596,
+    "ast_hash": "7f246d3e36f516859d4968d4f63d72d2",
+    "semantic_hash": "7f246d3e36f516859d4968d4f63d72d2"
+  },
+  "P:\\Personal_Projects\\End2End-Clinical-NGS-nfPipeline\\END_2_END_nfNGS.gif": {
+    "mtime": 1793856575.6847618,
+    "seen": 1793859012.5532596,
+    "ast_hash": "c14adef0da1c9c0c93b5f9a6122f4ec3",
+    "semantic_hash": "c14adef0da1c9c0c93b5f9a6122f4ec3"
+  }
+}
