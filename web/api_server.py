@@ -262,6 +262,13 @@ def pipeline_info():
     })
 
 if __name__ == '__main__':
+    # Local-only by default. Flask's debug mode runs an interactive debugger that can
+    # execute code, so it must never be reachable from the network; it is opt-in and
+    # only honoured on localhost.
+    host = os.environ.get("NGS_API_HOST", "127.0.0.1")
+    port = int(os.environ.get("NGS_API_PORT", "5000"))
+    debug = os.environ.get("NGS_API_DEBUG") == "1" and host in ("127.0.0.1", "localhost")
+
     print("="*60)
     print("Clinical NGS Pipeline - Web API Server")
     print("Maintained by: Prabir")
@@ -270,7 +277,7 @@ if __name__ == '__main__':
     print(f"Output Directory: {OUTPUT_DIR}")
     print(f"Work Directory: {WORK_DIR}")
     print("="*60)
-    print("Starting server on http://0.0.0.0:5000")
+    print(f"Starting server on http://{host}:{port} (debug {'on' if debug else 'off'})")
     print("="*60)
-    
-    app.run(host='0.0.0.0', port=5000, debug=True)
+
+    app.run(host=host, port=port, debug=debug)

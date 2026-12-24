@@ -81,8 +81,8 @@ workflow GERMLINE_WORKFLOW {
         // - VAF from FORMAT/AD: 0.20-0.80 (heterozygous) or >=0.90 (homozygous alt)
         FILTER_VARIANTS(CALL_VARIANTS_GERMLINE.out.vcf, 'germline')
 
-        // Stage 7: Annotation
-        ANNOTATE_VARIANTS(FILTER_VARIANTS.out.vcf, 'germline')
+        // Stage 7: Annotation (VEP, then the variant table; --skip_annotation skips VEP)
+        ANNOTATE_VARIANTS(FILTER_VARIANTS.out.vcf)
 
         // Stage 8: CNV-ready coverage matrix
         if (params.enable_cnv_analysis) {

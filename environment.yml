@@ -1,12 +1,17 @@
 name: ngs-pipeline
+# conda-forge first, then bioconda, as bioconda documents. 'nodefaults' keeps Anaconda's
+# 'defaults' channels out of the solve. Conda still checks their terms of service if
+# they are listed in ~/.condarc (stock Miniconda), and stops in non-interactive runs:
+# remove them there (`conda config --remove channels defaults`). install.sh avoids
+# this by passing --override-channels.
 channels:
-  - bioconda
   - conda-forge
-  - defaults
+  - bioconda
+  - nodefaults
 dependencies:
   # Core tools
   - python=3.10
-  - nextflow>=22.10.0
+  - nextflow>=24.04.0
   
   # Alignment and preprocessing
   - bwa=0.7.17

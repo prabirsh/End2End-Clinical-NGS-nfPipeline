@@ -50,8 +50,11 @@ workflow SOMATIC_WORKFLOW {
         bwa_index = bwaIndexFiles(params.reference_genome)
         ref_index = fastaIndexFiles(params.reference_genome)
         target_bed = file(params.target_bed, checkIfExists: true)
-        germline_resource = file(params.gnomad_common, checkIfExists: true)
-        germline_resource_index = vcfIndexFile(params.gnomad_common)
+        common_variants = file(params.gnomad_common, checkIfExists: true)
+        common_variants_index = vcfIndexFile(params.gnomad_common)
+        // Mutect2 --germline-resource; [] means "not given" (main.nf requires it for tumor-only)
+        germline_af = params.gnomad_af ? file(params.gnomad_af, checkIfExists: true) : []
+        germline_af_index = params.gnomad_af ? vcfIndexFile(params.gnomad_af) : []
 
         // Stage 1: Raw QC. Only samples judged by FASTQC_FILTER move on.
         RAW_QC(samples_ch)
@@ -105,8 +108,10 @@ workflow SOMATIC_WORKFLOW {
                 reference,
                 ref_index,
                 target_bed,
-                germline_resource,
-                germline_resource_index
+                common_variants,
+                common_variants_index,
+                germline_af,
+                germline_af_index
             )
 
             variants_ch = CALL_VARIANTS_SOMATIC_PAIRED.out.vcf
@@ -122,8 +127,10 @@ workflow SOMATIC_WORKFLOW {
                 target_bed,
                 file(params.pon, checkIfExists: true),
                 vcfIndexFile(params.pon),
-                germline_resource,
-                germline_resource_index
+                common_variants,
+                common_variants_index,
+                germline_af,
+                germline_af_index
             )
 
             variants_ch = CALL_VARIANTS_SOMATIC_TUMOR_ONLY.out.vcf
@@ -140,7 +147,7 @@ workflow SOMATIC_WORKFLOW {
         // - COSMIC mutations (known oncogenic)
         // - ClinVar pathogenic variants
         // - OncoKB actionable mutations
-        ANNOTATE_VARIANTS(FILTER_VARIANTS.out.vcf, 'somatic')
+        ANNOTATE_VARIANTS(FILTER_VARIANTS.out.vcf)
 
         // Stage 8: CNV Analysis
         if (params.enable_cnv_analysis) {

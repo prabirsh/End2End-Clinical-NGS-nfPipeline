@@ -26,17 +26,13 @@ process FASTQC {
     tuple val(sample_id), val(patient_id), val(sample_type), path(fastq_1), path(fastq_2)
     
     output:
-    tuple val(sample_id), path("${sample_id}_fastqc_report.json"), emit: qc_json
     // FastQC names its outputs after the FASTQ files, which need not start with sample_id
+    tuple val(sample_id), path("*_fastqc.zip"), emit: zips
     path "*_fastqc.{html,zip}", emit: reports
 
     script:
     """
-    # Run FastQC
     fastqc -t ${task.cpus} -o . ${fastq_1} ${fastq_2}
-
-    # Combine R1 and R2 metrics into one JSON for the QC gate (per-file summary goes to stderr)
-    python3 ${projectDir}/scripts/parse_fastqc.py *_fastqc.zip > ${sample_id}_fastqc_report.json
     """
 }
 
@@ -48,14 +44,20 @@ process FASTQC_FILTER {
     publishDir "${params.outdir}/qc/fastqc", mode: 'copy'
 
     input:
-    tuple val(sample_id), path(qc_json)
+    tuple val(sample_id), path(fastqc_zips)
 
     output:
+    tuple val(sample_id), path("${sample_id}_fastqc_report.json"), emit: qc_json
     tuple val(sample_id), path("${sample_id}.qc_status.txt"), emit: qc_status
 
     script:
+    // Parsing happens here, not in FASTQC: the FastQC container has no Python.
+    // parse_fastqc.py lives in bin/, which Nextflow puts on PATH (and in containers).
     """
-    #!/usr/bin/env python3
+    # Combine R1 and R2 metrics into one JSON (per-file summary goes to stderr)
+    parse_fastqc.py ${fastqc_zips} > ${sample_id}_fastqc_report.json
+
+    python3 - <<'PYTHON'
     import json
     import sys
 
@@ -65,7 +67,7 @@ process FASTQC_FILTER {
     MAX_ADAPTER_CONTENT = 5.0  # Max % adapter contamination
     FAIL_ON_QC = ${params.fail_on_qc ? 'True' : 'False'}
 
-    with open('${qc_json}') as f:
+    with open('${sample_id}_fastqc_report.json') as f:
         qc = json.load(f)
 
     failures = []
@@ -110,6 +112,7 @@ process FASTQC_FILTER {
 
     if not failures and not warnings:
         print(f"\\n✓ SAMPLE ${sample_id} PASSED QC", file=sys.stderr)
+    PYTHON
     """
 }
 
@@ -287,7 +290,7 @@ workflow RAW_QC {
 
     main:
         FASTQC(samples_ch)
-        FASTQC_FILTER(FASTQC.out.qc_json)
+        FASTQC_FILTER(FASTQC.out.zips)
 
         passed_ch = samples_ch
             .join(FASTQC_FILTER.out.qc_status)
@@ -300,5 +303,5 @@ workflow RAW_QC {
 
     emit:
         passed = passed_ch
-        qc_json = FASTQC.out.qc_json
+        qc_json = FASTQC_FILTER.out.qc_json
 }

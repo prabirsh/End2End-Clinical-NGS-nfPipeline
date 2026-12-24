@@ -95,8 +95,10 @@ process CALL_VARIANTS_SOMATIC_PAIRED {
     path reference
     path ref_index  // .fai and .dict
     path target_bed
-    path germline_resource  // common variants with INFO/AF, for contamination
-    path germline_resource_index
+    path common_variants  // --gnomad_common: biallelic common SNPs with INFO/AF, for contamination
+    path common_variants_index
+    path germline_af  // --gnomad_af: af-only gnomAD for Mutect2 --germline-resource ([] when not given)
+    path germline_af_index
 
     output:
     // Keyed by the tumor sample_id so it joins with that sample's QC, coverage and purity.
@@ -104,13 +106,16 @@ process CALL_VARIANTS_SOMATIC_PAIRED {
     tuple val(tumor_id), path("${patient_id}.somatic.filtered.vcf.gz"), path("${patient_id}.somatic.filtered.vcf.gz.tbi"), emit: vcf
     tuple val(tumor_id), path("${patient_id}.somatic.raw.vcf.gz"), path("${patient_id}.somatic.raw.vcf.gz.tbi"), emit: raw_vcf
     path "${patient_id}.somatic.stats", emit: stats
-    
+
     script:
+    // With a germline resource Mutect2 knows each allele's population frequency and
+    // can flag inherited variants ("germline" filter) that the normal does not cover.
+    def germline_opt = germline_af ? "--germline-resource ${germline_af}" : ''
     """
     # CLINICAL CONTEXT: Tumor-Normal Paired Somatic Calling
     # GOLD STANDARD for somatic variant detection
     # Normal sample subtracts germline background, reducing false positives
-    
+
     # GATK Mutect2 - Purpose-built for somatic variant calling
     gatk Mutect2 \\
         -R ${reference} \\
@@ -118,6 +123,7 @@ process CALL_VARIANTS_SOMATIC_PAIRED {
         -I ${normal_bam} \\
         -normal ${normal_id} \\
         -L ${target_bed} \\
+        ${germline_opt} \\
         -O ${patient_id}.somatic.raw.vcf.gz \\
         --f1r2-tar-gz ${patient_id}.f1r2.tar.gz \\
         --native-pair-hmm-threads ${task.cpus}
@@ -130,13 +136,13 @@ process CALL_VARIANTS_SOMATIC_PAIRED {
     # Get pileup summaries for contamination estimation
     gatk GetPileupSummaries \\
         -I ${tumor_bam} \\
-        -V ${germline_resource} \\
+        -V ${common_variants} \\
         -L ${target_bed} \\
         -O ${patient_id}.tumor_pileups.table
 
     gatk GetPileupSummaries \\
         -I ${normal_bam} \\
-        -V ${germline_resource} \\
+        -V ${common_variants} \\
         -L ${target_bed} \\
         -O ${patient_id}.normal_pileups.table
     
@@ -184,15 +190,19 @@ process CALL_VARIANTS_SOMATIC_TUMOR_ONLY {
     path target_bed
     path pon
     path pon_index
-    path germline_resource  // common variants with INFO/AF, for contamination
-    path germline_resource_index
+    path common_variants  // --gnomad_common: biallelic common SNPs with INFO/AF, for contamination
+    path common_variants_index
+    path germline_af  // --gnomad_af: af-only gnomAD for Mutect2 --germline-resource (required here)
+    path germline_af_index
 
     output:
     // FilterMutectCalls output; VAF and alt-read thresholds are applied in FILTER_VARIANTS
     tuple val(sample_id), path("${sample_id}.somatic.filtered.vcf.gz"), path("${sample_id}.somatic.filtered.vcf.gz.tbi"), emit: vcf
     tuple val(sample_id), path("${sample_id}.somatic.raw.vcf.gz"), path("${sample_id}.somatic.raw.vcf.gz.tbi"), emit: raw_vcf
-    
+
     script:
+    // Without a matched normal, the population allele frequencies are what lets
+    // Mutect2 recognise inherited variants; main.nf makes --gnomad_af mandatory here.
     """
     # CLINICAL CONTEXT: Tumor-Only Somatic Calling
     # Used when matched normal unavailable (FFPE archives, deceased patients)
@@ -213,6 +223,7 @@ process CALL_VARIANTS_SOMATIC_TUMOR_ONLY {
         -I ${bam} \\
         -L ${target_bed} \\
         --panel-of-normals ${pon} \\
+        --germline-resource ${germline_af} \\
         -O ${sample_id}.somatic.raw.vcf.gz \\
         --f1r2-tar-gz ${sample_id}.f1r2.tar.gz \\
         --native-pair-hmm-threads ${task.cpus}
@@ -225,7 +236,7 @@ process CALL_VARIANTS_SOMATIC_TUMOR_ONLY {
     # Contamination estimation (tumor-only)
     gatk GetPileupSummaries \\
         -I ${bam} \\
-        -V ${germline_resource} \\
+        -V ${common_variants} \\
         -L ${target_bed} \\
         -O ${sample_id}.pileups.table
     

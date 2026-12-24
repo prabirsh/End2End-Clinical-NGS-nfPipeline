@@ -9,7 +9,8 @@ set -e
 
 ENV_NAME="clinical_NGS_nf"
 INSTALL_USER="${SUDO_USER:-$USER}"
-CONDA_BIN="/home/${INSTALL_USER}/miniconda3/condabin/conda"
+USER_HOME=$(getent passwd "${INSTALL_USER}" | cut -d: -f6)
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 echo "╔════════════════════════════════════════════════════════╗"
 echo "║                                                        ║"
@@ -31,10 +32,11 @@ fi
 ############################################
 # System dependencies
 ############################################
+# Nextflow needs Java 17 or later (Java 11 is no longer supported)
 echo "📦 Installing system dependencies..."
 apt-get update
 apt-get install -y \
-    openjdk-11-jdk \
+    openjdk-17-jre-headless \
     curl \
     wget \
     git \
@@ -62,72 +64,73 @@ fi
 echo ""
 echo "🐍 Checking Conda for user: ${INSTALL_USER}"
 
-if [[ ! -x "${CONDA_BIN}" ]]; then
-    echo "❌ Conda not found at expected location:"
-    echo "   ${CONDA_BIN}"
-    echo "Fix conda installation before proceeding."
+CONDA_BIN=""
+for dir in miniconda3 miniforge3 mambaforge anaconda3; do
+    if [[ -x "${USER_HOME}/${dir}/condabin/conda" ]]; then
+        CONDA_BIN="${USER_HOME}/${dir}/condabin/conda"
+        break
+    fi
+done
+
+if [[ -z "${CONDA_BIN}" ]]; then
+    echo "❌ Conda not found under ${USER_HOME} (looked for miniconda3, miniforge3, mambaforge, anaconda3)."
+    echo "Install Miniforge or Miniconda for ${INSTALL_USER}, then rerun."
     exit 1
 fi
+echo "✅ Using ${CONDA_BIN}"
 
 ############################################
-# Conda environment + Python deps (NON-ROOT)
+# Conda environment with every pipeline tool (NON-ROOT)
 ############################################
+# environment.yml holds BWA, samtools, GATK, FastQC, bcftools, VEP, bedtools and the
+# Python packages.
+#
+# The package list is read out of it and installed with `conda create --override-channels`
+# rather than `conda env create -f`: a stock Miniconda config lists Anaconda's 'defaults'
+# channels, and conda then stops on their terms-of-service prompt even though
+# environment.yml does not use them. `conda env create` has no --override-channels.
 echo ""
-echo "📦 Creating Conda environment: ${ENV_NAME}"
+echo "📦 Creating Conda environment '${ENV_NAME}' from environment.yml (this takes a while)..."
+
+SPEC_FILE=$(mktemp)
+chmod 644 "${SPEC_FILE}"
+awk '/^dependencies:/ { deps = 1; next }
+     deps && /^[[:space:]]*-[[:space:]]/ {
+         sub(/\r$/, ""); sub(/^[[:space:]]*-[[:space:]]*/, ""); sub(/[[:space:]]*#.*/, "")
+         if ($0 != "") print
+     }' "${SCRIPT_DIR}/environment.yml" > "${SPEC_FILE}"
 
 sudo -u "${INSTALL_USER}" bash << EOF
 set -e
-
-export PATH="/home/${INSTALL_USER}/miniconda3/bin:\$PATH"
-
-CONDA_BASE=\$(${CONDA_BIN} info --base)
-
-source "\$CONDA_BASE/etc/profile.d/conda.sh"
+source "\$(${CONDA_BIN} info --base)/etc/profile.d/conda.sh"
+CHANNELS="--override-channels -c conda-forge -c bioconda"
 
 if conda env list | awk '{print \$1}' | grep -qx "${ENV_NAME}"; then
-    echo "⚠️  Conda environment '${ENV_NAME}' already exists"
+    echo "⚠️  Environment '${ENV_NAME}' exists; installing/updating the listed packages"
+    conda install -y -n "${ENV_NAME}" \${CHANNELS} --file "${SPEC_FILE}"
 else
-    conda create -y -n ${ENV_NAME} python=3.10
-    echo "✅ Conda environment '${ENV_NAME}' created"
+    conda create -y -n "${ENV_NAME}" \${CHANNELS} --file "${SPEC_FILE}"
 fi
-
-conda activate ${ENV_NAME}
-
-echo "📦 Installing Python dependencies inside ${ENV_NAME}..."
-pip install --upgrade pip
-
-pip install \
-    flask \
-    flask-cors \
-    pandas \
-    numpy \
-    matplotlib \
-    seaborn \
-    pyyaml
-
-echo "✅ Python dependencies installed"
+echo "✅ Conda environment '${ENV_NAME}' ready"
 EOF
+rm -f "${SPEC_FILE}"
 
 ############################################
 # Docker
 ############################################
+# No image is pulled here: each process has its own pinned image (nextflow.config),
+# and Nextflow pulls them on first use.
 echo ""
 echo "🐳 Checking Docker..."
 if command -v docker &> /dev/null; then
-    echo "✅ Docker is installed"
-    echo "Pulling GATK Docker image..."
-    docker pull broadinstitute/gatk:latest
+    echo "✅ Docker is installed (Nextflow pulls the pinned images on first run)"
 else
-    echo "⚠️  Docker not installed."
-    echo "Install manually: https://docs.docker.com/get-docker/"
+    echo "⚠️  Docker not installed. Use -profile conda, or install it:"
+    echo "   https://docs.docker.com/get-docker/"
 fi
 
-############################################
-# Project structure
-############################################
-echo ""
-echo "🧪 Creating project directories..."
-mkdir -p test_runs results work logs
+# No directories are created: Nextflow makes work/ and results/ itself. Creating them
+# here would make them root-owned (this script runs under sudo) and unwritable later.
 
 ############################################
 # Done
@@ -142,15 +145,20 @@ echo ""
 echo "1. Activate environment:"
 echo "   conda activate ${ENV_NAME}"
 echo ""
-echo "2. Verify pipeline:"
-echo "   nextflow run main.nf --help"
+echo "2. Check Nextflow:"
+echo "   nextflow -version"
 echo ""
-echo "3. Run test pipeline:"
+echo "3. Run the bundled test data (see 'Test Run' in README.md)."
+echo "   With the environment active the tools are on PATH, so no -profile is needed:"
+echo "   bash test_data/prepare_test_reference.sh"
 echo "   nextflow run main.nf \\"
 echo "       --analysis_type germline \\"
 echo "       --sample_sheet test_data/samples.csv \\"
-echo "       --reference_genome /path/to/reference.fa \\"
-echo "       --target_bed test_data/target_regions.bed"
+echo "       --reference_genome test_data/reference/test_ref.fa \\"
+echo "       --target_bed test_data/target_regions.bed \\"
+echo "       --known_sites test_data/resources/known_sites.vcf.gz \\"
+echo "       --min_reads 1000 --skip_annotation \\"
+echo "       --max_cpus 4 --max_memory 6.GB"
 echo ""
 echo "4. Start web API:"
 echo "   cd web && python api_server.py"

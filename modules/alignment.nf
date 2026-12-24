@@ -50,7 +50,10 @@ process BWA_MEM {
     # - Quality score recalibration (BQSR) requires RG info
     # - Duplicate marking across lanes
     # - Clinical QC and chain of custody
-    
+
+    # Without pipefail a bwa failure would be hidden behind samtools sort's exit status
+    set -o pipefail
+
     bwa mem \\
         -t ${task.cpus} \\
         -M \\
@@ -69,18 +72,20 @@ process BWA_MEM {
     
     # Log critical metrics
     echo "=== Alignment Summary for ${sample_id} ===" >&2
-    grep "mapped (" ${sample_id}.alignment_metrics.txt | head -1 >&2
-    grep "properly paired" ${sample_id}.alignment_metrics.txt | head -1 >&2
-    
+    # grep -m1 rather than `| head -1`: under pipefail an early-closing head can fail the task
+    grep -m1 "mapped (" ${sample_id}.alignment_metrics.txt >&2
+    grep -m1 "properly paired" ${sample_id}.alignment_metrics.txt >&2
+
     # CLINICAL QC CHECKPOINT
-    MAPPED_READS=\$(grep "mapped (" ${sample_id}.alignment_metrics.txt | head -1 | cut -f1 -d' ')
-    TOTAL_READS=\$(grep "in total" ${sample_id}.alignment_metrics.txt | head -1 | cut -f1 -d' ')
-    MAPPING_RATE=\$(echo "scale=2; \$MAPPED_READS * 100 / \$TOTAL_READS" | bc)
-    
+    MAPPED_READS=\$(grep -m1 "mapped (" ${sample_id}.alignment_metrics.txt | cut -f1 -d' ')
+    TOTAL_READS=\$(grep -m1 "in total" ${sample_id}.alignment_metrics.txt | cut -f1 -d' ')
+    # awk, not bc: the bwa/samtools container has no bc
+    MAPPING_RATE=\$(awk -v m="\$MAPPED_READS" -v t="\$TOTAL_READS" 'BEGIN { printf "%.2f", (t > 0 ? 100 * m / t : 0) }')
+
     echo "Mapping rate: \$MAPPING_RATE%" >&2
-    
+
     # Fail if mapping rate too low
-    if (( \$(echo "\$MAPPING_RATE < 80" | bc -l) )); then
+    if awk -v r="\$MAPPING_RATE" 'BEGIN { exit !(r < 80) }'; then
         echo "ERROR: Mapping rate \$MAPPING_RATE% < 80%" >&2
         echo "CLINICAL IMPACT: Low mapping rate indicates:" >&2
         echo "  - Wrong reference genome (hg19 vs hg38)" >&2
@@ -131,13 +136,13 @@ process MARK_DUPLICATES {
     echo "=== Duplicate Metrics for ${sample_id} ===" >&2
     echo "Duplicate rate: \$DUP_RATE" >&2
     
-    # CLINICAL INTERPRETATION
-    if (( \$(echo "\$DUP_RATE > 0.50" | bc -l) )); then
+    # CLINICAL INTERPRETATION (awk instead of bc, so conda runs need no bc either)
+    if awk -v d="\$DUP_RATE" 'BEGIN { exit !(d > 0.50) }'; then
         echo "⚠️  CRITICAL: Duplicate rate > 50%" >&2
         echo "CAUSE: Likely low input DNA or excessive PCR cycles" >&2
         echo "IMPACT: Effective coverage significantly reduced" >&2
         echo "ACTION: Consider re-extraction and library prep" >&2
-    elif (( \$(echo "\$DUP_RATE > 0.30" | bc -l) )); then
+    elif awk -v d="\$DUP_RATE" 'BEGIN { exit !(d > 0.30) }'; then
         echo "⚠️  WARNING: Duplicate rate > 30%" >&2
         echo "IMPACT: Moderate reduction in effective coverage" >&2
         echo "ACTION: Review library prep protocol" >&2

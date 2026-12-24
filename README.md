@@ -1,6 +1,6 @@
 # End to End Clinical NGS Nextflow Pipeline 
 
-[![Nextflow](https://img.shields.io/badge/nextflow-%E2%89%A523.04.0-brightgreen.svg)](https://www.nextflow.io/)
+[![Nextflow](https://img.shields.io/badge/nextflow-%E2%89%A524.04.0-brightgreen.svg)](https://www.nextflow.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 **Maintained by: Prabir**
@@ -101,8 +101,8 @@ An automated NGS analysis pipeline that runs end-to-end from FASTQ to results.
 ### B. Prerequisites
 
 ```bash
-# Java (required for Nextflow and GATK)
-sudo apt install openjdk-11-jdk
+# Java 17 or later (current Nextflow releases no longer run on Java 11)
+sudo apt install openjdk-17-jre-headless
 
 # Python 3.8+
 sudo apt install python3 python3-pip
@@ -110,6 +110,10 @@ sudo apt install python3 python3-pip
 # Docker (recommended)
 curl -fsSL https://get.docker.com | sh
 ```
+
+With `-profile docker` (or `singularity`) every step runs in its own pinned image
+(FastQC, BWA + samtools, GATK 4.5.0.0, bcftools, VEP 110.1, Python); Nextflow pulls
+them on first use. `-profile conda` builds the same tools from `environment.yml`.
 
 ### C. Automated Installation
 
@@ -129,11 +133,54 @@ sudo ./install.sh
 curl -s https://get.nextflow.io | bash
 sudo mv nextflow /usr/local/bin/
 
-# Pull Docker image
-docker pull broadinstitute/gatk:latest
+# Tools: either Docker (images are pulled automatically) or the conda environment.
+# On a stock Miniconda, first remove Anaconda's 'defaults' channel (or accept its
+# terms of service), or conda stops before solving. install.sh avoids this for you.
+conda config --remove channels defaults
+conda env create -n clinical_NGS_nf -f environment.yml
+```
 
-# Install Python dependencies
-pip install flask flask-cors pandas numpy
+---
+
+### Test Run (bundled synthetic data)
+
+`test_data/` holds a small synthetic genome (8 kb contig `chr_test`, five 300 bp
+targets) with ~125x simulated reads for three samples, plus matching resource VCFs.
+`test_data/truth.tsv` lists every simulated variant and its expected VAF:
+SAMPLE001 has 4 heterozygous + 1 homozygous SNV; PATIENT001 has 3 germline SNVs and
+3 tumor-only somatic SNVs at ~30% VAF. The data is regenerated with
+`python test_data/make_test_data.py` (fixed seed).
+
+The sequence is not GRCh38, so these runs use `--skip_annotation`, and the read-count
+gate is lowered with `--min_reads 1000`.
+
+```bash
+# One time: build the BWA index of the test reference
+bash test_data/prepare_test_reference.sh
+
+# Germline (all three samples)
+nextflow run main.nf -profile docker \
+    --analysis_type germline \
+    --sample_sheet test_data/samples.csv \
+    --reference_genome test_data/reference/test_ref.fa \
+    --target_bed test_data/target_regions.bed \
+    --known_sites test_data/resources/known_sites.vcf.gz \
+    --min_reads 1000 --skip_annotation \
+    --max_cpus 4 --max_memory 6.GB \
+    --outdir results/test_germline
+
+# Somatic, tumor-normal (PATIENT001). For tumor-only use
+# --analysis_type somatic_tumor_only and add --pon test_data/resources/pon.vcf.gz
+nextflow run main.nf -profile docker \
+    --analysis_type somatic_paired \
+    --sample_sheet test_data/samples.csv \
+    --reference_genome test_data/reference/test_ref.fa \
+    --target_bed test_data/target_regions.bed \
+    --gnomad_common test_data/resources/population_af.vcf.gz \
+    --gnomad_af test_data/resources/population_af.vcf.gz \
+    --min_reads 1000 --skip_annotation \
+    --max_cpus 4 --max_memory 6.GB \
+    --outdir results/test_somatic
 ```
 
 ---
@@ -146,6 +193,10 @@ python3 api_server.py
 
 # Open browser to http://localhost:5000
 ```
+
+The server listens on `127.0.0.1` only. Set `NGS_API_HOST=0.0.0.0` to open it to your
+network; Flask's debug mode (`NGS_API_DEBUG=1`) is honoured on localhost only, because
+its debugger can run code.
 
 ### Command Line
 ```bash
@@ -238,6 +289,7 @@ nextflow run main.nf [OPTIONS]
 | `--reference_genome` | Reference FASTA file. `GRCh38.fa.fai`, `GRCh38.dict` and the BWA index (`.amb .ann .bwt .pac .sa`) must sit next to it | `GRCh38.fa` |
 | `--target_bed` | Target regions BED file | `targets.bed` |
 | `--gnomad_common` | Somatic only: common-variant VCF with INFO/AF (plus `.tbi`), for contamination estimation | `small_exac_common_3.hg38.vcf.gz` |
+| `--gnomad_af` | Tumor-only (recommended for paired too): allele-frequency-only gnomAD VCF (plus `.tbi`), Mutect2's `--germline-resource` | `af-only-gnomad.hg38.vcf.gz` |
 
 ### Optional Parameters
 
@@ -249,14 +301,18 @@ nextflow run main.nf [OPTIONS]
 | `--min_reads` | Raw QC: fail below this many total reads (R1 + R2) | `10000000` |
 | `--min_q30` | Raw QC: fail below this % of reads with mean Phred >= 30 | `80` |
 | `--fail_on_qc` | Stop the run on a raw-QC failure; set `false` to continue with a warning (e.g. tiny test data) | `true` |
-| `--min_coverage` | Depth reported as "Bases >=Nx" in the coverage summary | `50` |
+| `--min_coverage` | Depth reported as "Bases >=Nx" in the coverage summary; the report fails a mean depth below it | `50` |
+| `--min_target_pct` | Report: % of target bases that must reach `--min_coverage` | `95` |
 | `--min_variant_depth` | Min read depth for a variant | `50` |
 | `--min_vaf_germline` | Min VAF for germline (heterozygous) | `0.20` |
 | `--min_vaf_somatic` | Min tumor VAF, somatic paired | `0.05` |
 | `--min_vaf_tumor_only` | Min tumor VAF, tumor-only | `0.10` |
 | `--min_alt_reads` | Min alt-supporting reads, somatic | `5` |
 | `--vep_assembly` / `--vep_species` | VEP offline cache to use | `GRCh38` / `homo_sapiens` |
+| `--vep_cache` | VEP cache directory (VEP 110 cache). Needed with Docker/Singularity; otherwise VEP uses `~/.vep` | `null` |
+| `--skip_annotation` | Skip VEP; the variant table is built from the filtered VCF | `false` |
 | `--keep_intermediate` | Also publish pre-deduplication BAMs | `false` |
+| `--max_cpus` / `--max_memory` / `--max_time` | Upper limit for any single task. Set them to your machine, e.g. `--max_cpus 4 --max_memory 6.GB` on a laptop | `16` / `64.GB` / `48.h` |
 
 ---
 

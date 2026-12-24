@@ -67,19 +67,26 @@ workflow {
     if (!params.sample_sheet || !params.reference_genome || !params.target_bed) {
         error "ERROR: Required parameters missing. Please provide: --sample_sheet, --reference_genome, --target_bed"
     }
-    
+
+    if (!params.skip_annotation && !params.vep_cache && workflow.containerEngine) {
+        log.warn "No --vep_cache given: inside a ${workflow.containerEngine} container VEP will not find a cache in ~/.vep. Pass --vep_cache <dir> or --skip_annotation"
+    }
+
     // Parse sample sheet
     // Expected format: sample_id,patient_id,sample_type,fastq_1,fastq_2
+    // Relative FASTQ paths resolve against the launch directory (run from the repo root
+    // for test_data/samples.csv); checkIfExists turns a wrong path into a clear error
+    // here instead of a failed FastQC task later.
     channel
-        .fromPath(params.sample_sheet)
+        .fromPath(params.sample_sheet, checkIfExists: true)
         .splitCsv(header: true, sep: ',')
         .map { row ->
             tuple(
                 row.sample_id,
                 row.patient_id,
                 row.sample_type,
-                file(row.fastq_1),
-                file(row.fastq_2)
+                file(row.fastq_1, checkIfExists: true),
+                file(row.fastq_2, checkIfExists: true)
             )
         }
         .set { samples_ch }
@@ -99,7 +106,16 @@ workflow {
         if (!params.gnomad_common) {
             error "ERROR: Somatic analysis requires --gnomad_common: a common-variant VCF with INFO/AF and its index (e.g. small_exac_common_3.hg38.vcf.gz), used for contamination estimation"
         }
-        
+
+        // Mutect2 --germline-resource. Without a matched normal it is the main guard
+        // against reporting inherited variants as somatic, so tumor-only needs it.
+        if (!params.gnomad_af) {
+            if (params.analysis_type == 'somatic_tumor_only') {
+                error "ERROR: Tumor-only analysis requires --gnomad_af: an allele-frequency-only gnomAD VCF and its index (e.g. af-only-gnomad.hg38.vcf.gz), used as Mutect2's --germline-resource"
+            }
+            log.warn "No --gnomad_af given: Mutect2 runs without a germline resource (GATK recommends af-only-gnomad.hg38.vcf.gz)"
+        }
+
         SOMATIC_WORKFLOW(samples_ch)
         
     } else {

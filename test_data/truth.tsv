@@ -1,0 +1,15 @@
+sample	chrom	pos	ref	alt	type	expected_vaf
+PATIENT001_normal	chr_test	1201	T	C	germline_het	0.50
+PATIENT001_normal	chr_test	3601	G	A	germline_het	0.50
+PATIENT001_normal	chr_test	6001	C	T	germline_het	0.50
+PATIENT001_tumor	chr_test	1151	A	G	somatic	0.30
+PATIENT001_tumor	chr_test	1201	T	C	germline_het	0.50
+PATIENT001_tumor	chr_test	2401	T	C	somatic	0.30
+PATIENT001_tumor	chr_test	3601	G	A	germline_het	0.50
+PATIENT001_tumor	chr_test	4801	G	A	somatic	0.30
+PATIENT001_tumor	chr_test	6001	C	T	germline_het	0.50
+SAMPLE001	chr_test	1101	C	T	germline_het	0.50
+SAMPLE001	chr_test	2301	G	A	germline_het	0.50
+SAMPLE001	chr_test	3501	T	C	germline_het	0.50
+SAMPLE001	chr_test	4701	A	G	germline_het	0.50
+SAMPLE001	chr_test	5901	T	C	germline_hom	1.00
